@@ -1,4 +1,5 @@
 """Offline checks that incomplete or ambiguous calls cannot execute tools."""
+import json
 from unittest.mock import Mock, patch
 
 import pytest
@@ -45,3 +46,20 @@ def test_complete_calls_execute_and_return_final_answer():
         factory.return_value.__enter__.return_value.post.side_effect = [first, final]
         assert run('hello', base_url='http://model.invalid/v1', model='test', tools=[tool]) == 'Done'
     execute.assert_called_once_with()
+
+
+def test_large_tool_results_remain_valid_json_and_are_bounded():
+    tool = Tool('example', 'Example', {'type': 'object'}, lambda: {'text': '\\' * 13000})
+    first, final = Mock(), Mock()
+    first.json.return_value = {'choices': [{'finish_reason': 'tool_calls', 'message': {
+        'role': 'assistant', 'tool_calls': [{'id': 'one', 'function': {'name': 'example', 'arguments': '{}'}}]}}]}
+    final.json.return_value = {'choices': [{'finish_reason': 'stop', 'message': {'content': 'Done'}}]}
+    with patch('agi_agentic.httpx.Client') as factory:
+        post = factory.return_value.__enter__.return_value.post
+        post.side_effect = [first, final]
+        assert run('hello', base_url='http://model.invalid/v1', model='test', tools=[tool]) == 'Done'
+        content = post.call_args_list[1].kwargs['json']['messages'][-1]['content']
+    result = json.loads(content)
+    assert result['truncated'] is True
+    assert len(content) <= 12000
+    assert result['preview']

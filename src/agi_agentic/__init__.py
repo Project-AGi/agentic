@@ -66,7 +66,11 @@ def run(prompt: str, *, base_url: str, model: str, tools: list[Tool], api_key: s
                     if not isinstance(arguments, dict):
                         raise ValueError("tool arguments must be an object")
                     result = tool.execute(**arguments)
-                    output = json.dumps(result, ensure_ascii=False)[:12000]
+                    output = json.dumps(result, ensure_ascii=False)
+                    if len(output) > 12000:
+                        # Preserve a valid JSON tool message while bounding the
+                        # context used by unusually large tool results.
+                        output = json.dumps({"truncated": True, "preview": output[:5000]}, ensure_ascii=False)
                 except Exception as error:
                     output = json.dumps({"error": str(error)[:500]})
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": output})
