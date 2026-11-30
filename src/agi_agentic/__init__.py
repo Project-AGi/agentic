@@ -53,6 +53,12 @@ def run(prompt: str, *, base_url: str, model: str, tools: list[Tool], api_key: s
             ids = [call.get("id") for call in calls]
             if any(not isinstance(identifier, str) or not identifier for identifier in ids) or len(set(ids)) != len(ids):
                 raise ValueError("tool call IDs must be non-empty and unique")
+            for call in calls:
+                function = call.get("function")
+                if not isinstance(function, dict) or not isinstance(function.get("name"), str):
+                    raise ValueError("model returned invalid tool call function")
+                if not isinstance(function.get("arguments", "{}"), str):
+                    raise ValueError("tool call arguments must be JSON text")
             if iteration == max_rounds or len(calls) > 5:
                 raise RuntimeError("model exceeded the tool-call limit")
             messages.append(message)
